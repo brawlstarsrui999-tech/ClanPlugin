@@ -15,13 +15,13 @@ import java.util.List;
 
 public class ClanShopMenu {
 
-    private static final DecimalFormat FORMAT = new DecimalFormat("#,###");
+    private static final DecimalFormat FORMAT = new DecimalFormat("#,##0.##");
 
     public static void open(Player player, ClanPlugin plugin) {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
         if (clan == null) return;
 
-        Inventory inv = Bukkit.createInventory(null, 54,
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.SHOP, clan, 54,
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                         .legacyAmpersand().deserialize("&8🛒 &6Магазин клана &8[Ур. " + clan.getShopLevel() + "]"));
 
@@ -34,7 +34,7 @@ public class ClanShopMenu {
                         "&7Следующее обновление: &a" + plugin.getShopManager().getTimeUntilNextRotationFormatted(),
                         "",
                         "&7Уровень магазина: &6" + clan.getShopLevel() + " &7/ 4",
-                        "&7Баланс клана: &6" + FORMAT.format((int) clan.getBalance()) + " монет"
+                        "&7Баланс клана: &6" + FORMAT.format(clan.getBalance()) + " монет"
                 ).build());
 
         // Shop items
@@ -43,11 +43,10 @@ public class ClanShopMenu {
 
         for (int i = 0; i < items.size(); i++) {
             ShopItem shopItem = items.get(i);
-            inv.setItem(slots[i], createShopDisplayItem(clan, shopItem));
+            inv.setItem(slots[i], createShopDisplayItem(clan, shopItem, plugin.hasEconomy()));
         }
 
         // Locked slots for higher level
-        int[] lockedSlots = {20, 22, 24};
         int maxItems = switch (clan.getShopLevel()) {
             case 1 -> 1;
             case 2 -> 2;
@@ -65,7 +64,7 @@ public class ClanShopMenu {
         }
 
         // Back button
-        inv.setItem(45, new ItemBuilder(Material.ARROW)
+        inv.setItem(45, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться в меню клана")
                 .build());
@@ -76,12 +75,12 @@ public class ClanShopMenu {
         if (canUpgrade && clan.getShopLevel() < 4) {
             int nextLevel = clan.getShopLevel() + 1;
             long cost = plugin.getConfig().getLong("upgrades.shop.level-" + nextLevel, 999999);
-            inv.setItem(53, new ItemBuilder(Material.NETHER_STAR)
+            inv.setItem(53, new ItemBuilder(ClanIcon.UPGRADES)
                     .name("&a&l⬆ Улучшить магазин")
                     .lore(
                             "&7Уровень: &e" + clan.getShopLevel() + " &7→ &a" + nextLevel,
                             "&7Стоимость: &6" + FORMAT.format(cost) + " монет",
-                            "&7Казна: &6" + FORMAT.format((int) clan.getBalance()) + " монет",
+                            "&7Казна: &6" + FORMAT.format(clan.getBalance()) + " монет",
                             "",
                             clan.getBalance() >= cost ? "&eНажмите для улучшения!" : "&cНедостаточно средств в казне"
                     ).glowing().build());
@@ -113,12 +112,13 @@ public class ClanShopMenu {
         inv.setItem(53, new ItemBuilder(Material.BLACK_STAINED_GLASS_PANE).name("&0").build());
     }
 
-    private static org.bukkit.inventory.ItemStack createShopDisplayItem(Clan clan, ShopItem shopItem) {
+    private static org.bukkit.inventory.ItemStack createShopDisplayItem(Clan clan, ShopItem shopItem, boolean personal) {
         int limit = shopItem.getDailyLimit();
         int purchased = clan.getDailyPurchased(shopItem.getId());
         boolean canBuy = clan.canPurchaseDaily(shopItem.getId(), limit);
 
         List<String> lore = new ArrayList<>();
+        lore.add(personal ? "&7Оплата с личного счёта" : "&7Из казны (только лидер)");
         lore.add("&7Количество: &f" + shopItem.getQuantity() + " шт.");
         lore.add("&7Цена за 1: &6" + (int) shopItem.getPriceEach() + " монет");
         lore.add("&7Итого: &e" + (int) shopItem.getTotalPrice() + " монет");
@@ -136,9 +136,6 @@ public class ClanShopMenu {
 
         if (shopItem.getEnchantment() != null || shopItem.getPotionType() != null) {
             builder.glowing();
-        }
-        if (!canBuy) {
-            // optionally mark unavailable
         }
 
         return builder.build();

@@ -1,8 +1,6 @@
 package ru.clanplugin.clan;
 
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.World;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.FileConfiguration;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -10,6 +8,8 @@ import ru.clanplugin.ClanPlugin;
 
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.*;
+import org.bukkit.configuration.InvalidConfigurationException;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -32,22 +32,27 @@ public class ClanManager {
 
     private void loadData() {
         dataFile = new File(plugin.getDataFolder(), "clans.yml");
-        if (!dataFile.exists()) {
-            plugin.getDataFolder().mkdirs();
-            try { dataFile.createNewFile(); } catch (IOException e) { e.printStackTrace(); }
+        data = new YamlConfiguration();
+        if (!dataFile.exists()) return;
+        try {
+            data.load(dataFile);
+        } catch (IOException | InvalidConfigurationException e) {
+            throw new IllegalStateException("Не удалось прочитать clans.yml. Файл оставлен без изменений.", e);
         }
-        data = YamlConfiguration.loadConfiguration(dataFile);
 
         ConfigurationSection clansSection = data.getConfigurationSection("clans");
-        if (clansSection == null) return;
+        if (clansSection == null) {
+            if (data.contains("clans")) throw new IllegalStateException("Invalid clans.yml section");
+            return;
+        }
 
         for (String id : clansSection.getKeys(false)) {
             ConfigurationSection cs = clansSection.getConfigurationSection(id);
-            if (cs == null) continue;
+            if (cs == null) throw new IllegalStateException("Invalid clan: " + id);
 
             String name = cs.getString("name", id);
-            UUID owner = UUID.fromString(cs.getString("owner", UUID.randomUUID().toString()));
-            Clan clan = new Clan(id, name, owner);
+            UUID owner = UUID.fromString(cs.getString("owner"));
+            Clan clan = new Clan(id, name, owner, cs.getLong("createdAt", System.currentTimeMillis()));
 
             clan.setBalance(cs.getDouble("balance", 0));
             clan.setPvpEnabled(cs.getBoolean("pvp", false));
@@ -81,14 +86,12 @@ public class ClanManager {
                     if (hcs == null) continue;
                     String worldName = hcs.getString("world");
                     if (worldName == null) continue;
-                    World world = Bukkit.getWorld(worldName);
-                    if (world == null) continue;
                     double x = hcs.getDouble("x");
                     double y = hcs.getDouble("y");
                     double z = hcs.getDouble("z");
                     float yaw = (float) hcs.getDouble("yaw");
                     float pitch = (float) hcs.getDouble("pitch");
-                    clan.setHome(homeName, new Location(world, x, y, z, yaw, pitch));
+                    clan.setHome(homeName, worldName, new Location(null, x, y, z, yaw, pitch));
                 }
             }
 
@@ -134,7 +137,18 @@ public class ClanManager {
             saveClan(clan);
         }
         try {
-            data.save(dataFile);
+            Path destination = dataFile.toPath();
+            Path temporary = Files.createTempFile(destination.getParent(), "clans-", ".tmp");
+            try {
+                data.save(temporary.toFile());
+                try {
+                    Files.move(temporary, destination, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+                } catch (AtomicMoveNotSupportedException e) {
+                    Files.move(temporary, destination, StandardCopyOption.REPLACE_EXISTING);
+                }
+            } finally {
+                Files.deleteIfExists(temporary);
+            }
         } catch (IOException e) {
             plugin.getLogger().severe("Could not save clans.yml!");
             e.printStackTrace();
@@ -144,6 +158,7 @@ public class ClanManager {
     private void saveClan(Clan clan) {
         String path = "clans." + clan.getId();
         data.set(path + ".name", clan.getName());
+        data.set(path + ".createdAt", clan.getCreatedAt());
         data.set(path + ".owner", clan.getOwner().toString());
         data.set(path + ".balance", clan.getBalance());
         data.set(path + ".pvp", clan.isPvpEnabled());
@@ -167,9 +182,8 @@ public class ClanManager {
         // Homes
         for (Map.Entry<String, Location> entry : clan.getHomes().entrySet()) {
             Location loc = entry.getValue();
-            if (loc.getWorld() == null) continue;
             String homePath = path + ".homes." + entry.getKey();
-            data.set(homePath + ".world", loc.getWorld().getName());
+            data.set(homePath + ".world", clan.getHomeWorld(entry.getKey()));
             data.set(homePath + ".x", loc.getX());
             data.set(homePath + ".y", loc.getY());
             data.set(homePath + ".z", loc.getZ());
@@ -196,8 +210,8 @@ public class ClanManager {
     // ---- Clan Operations ----
 
     public Clan createClan(String name, UUID owner) {
-        String id = name.toLowerCase().replaceAll("[^a-z0-9]", "");
-        if (id.isEmpty()) id = "clan" + System.currentTimeMillis();
+        String id = name.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+        while (id.isEmpty() || clans.containsKey(id)) id = UUID.randomUUID().toString();
 
         Clan clan = new Clan(id, name, owner);
         clans.put(id, clan);
@@ -282,14 +296,6 @@ public class ClanManager {
     }
 
     public void saveImmediately() {
-        data.set("clans", null);
-        for (Clan clan : clans.values()) {
-            saveClan(clan);
-        }
-        try {
-            data.save(dataFile);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
+        saveAll();
     }
 }

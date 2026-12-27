@@ -36,7 +36,7 @@ public class ShopManager {
         allItems.add(new ShopItem("unbreaking3_3", "Зачарование Прочность III", Material.ENCHANTED_BOOK, 1, 1000, Enchantment.UNBREAKING, 3, 3));
         allItems.add(new ShopItem("efficiency4_3", "Зачарование Эффективность IV", Material.ENCHANTED_BOOK, 1, 500, Enchantment.EFFICIENCY, 4, 3));
         allItems.add(new ShopItem("efficiency5_2", "Зачарование Эффективность V", Material.ENCHANTED_BOOK, 1, 1300, Enchantment.EFFICIENCY, 5, 2));
-        allItems.add(new ShopItem("grass_500", "Дёрн", Material.GRASS_BLOCK, 500, 1, 500));
+        allItems.add(new ShopItem("grass_500", "Дёрн", Material.GRASS_BLOCK, 1, 1, 500));
         allItems.add(new ShopItem("diamond_pickaxe_3", "Алмазная кирка", Material.DIAMOND_PICKAXE, 1, 400, 3));
         allItems.add(new ShopItem("netherite_pickaxe", "Незеритовая кирка", Material.NETHERITE_PICKAXE, 1, 3000, 1));
         allItems.add(new ShopItem("ender_pearl_64", "Эндер жемчуг", Material.ENDER_PEARL, 1, 8, 64));

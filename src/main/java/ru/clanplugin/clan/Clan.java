@@ -18,6 +18,7 @@ public class Clan {
     private final long createdAt;
     private boolean pvpEnabled;
     private final Map<String, Location> homes;
+    private final Map<String, String> homeWorlds = new HashMap<>();
     private int shopLevel; // 1-4
     private final Set<String> purchasedFeatures; // clan-tp, buff-strength-1, etc.
     private final Set<UUID> pendingInvites;
@@ -40,6 +41,10 @@ public class Clan {
     public static final String PERM_UPGRADE_FEATURES = "upgrade_features";
 
     public Clan(String id, String name, UUID owner) {
+        this(id, name, owner, System.currentTimeMillis());
+    }
+
+    Clan(String id, String name, UUID owner, long createdAt) {
         this.id = id;
         this.name = name;
         this.owner = owner;
@@ -47,7 +52,7 @@ public class Clan {
         this.officers = new HashSet<>();
         this.officerPerms = new HashMap<>();
         this.balance = 0;
-        this.createdAt = System.currentTimeMillis();
+        this.createdAt = createdAt;
         this.pvpEnabled = false;
         this.homes = new HashMap<>();
         this.shopLevel = 1;
@@ -75,7 +80,10 @@ public class Clan {
     public Set<UUID> getOfficers() { return officers; }
     public Map<String, Boolean> getOfficerPerms() { return officerPerms; }
     public double getBalance() { return balance; }
-    public void setBalance(double balance) { this.balance = balance; }
+    public void setBalance(double balance) {
+        if (!Double.isFinite(balance) || balance < 0) throw new IllegalArgumentException("Invalid clan balance");
+        this.balance = balance;
+    }
     public long getCreatedAt() { return createdAt; }
     public boolean isPvpEnabled() { return pvpEnabled; }
     public void setPvpEnabled(boolean pvpEnabled) { this.pvpEnabled = pvpEnabled; }
@@ -186,11 +194,25 @@ public class Clan {
     }
 
     public void setHome(String name, Location location) {
+        setHome(name, location.getWorld().getName(), location);
+    }
+
+    void setHome(String name, String world, Location location) {
+        homeWorlds.put(name, world);
         homes.put(name, location);
     }
 
+    public String getHomeWorld(String name) {
+        return homeWorlds.get(name);
+    }
+
     public Location getHome(String name) {
-        return homes.get(name);
+        if (!hasHome(name)) return null;
+        org.bukkit.World world = Bukkit.getWorld(homeWorlds.get(name));
+        if (world == null) return null;
+        Location destination = homes.get(name).clone();
+        destination.setWorld(world);
+        return destination;
     }
 
     public boolean hasHome(String name) {
@@ -199,14 +221,21 @@ public class Clan {
 
     public void removeHome(String name) {
         homes.remove(name);
+        homeWorlds.remove(name);
+    }
+
+    public boolean canDeposit(double amount) {
+        return amount > 0 && Double.isFinite(balance + amount) && balance + amount > balance;
     }
 
     public void deposit(double amount) {
+        if (!canDeposit(amount)) throw new IllegalArgumentException("Invalid deposit");
         this.balance += amount;
     }
 
     public boolean withdraw(double amount) {
-        if (balance >= amount) {
+        if (amount == 0) return true; // Free upgrade
+        if (amount > 0 && balance >= amount && balance - amount < balance) {
             balance -= amount;
             return true;
         }

@@ -13,7 +13,7 @@ import java.util.List;
 
 public class ClanTopMenu {
 
-    private static final DecimalFormat FORMAT = new DecimalFormat("#,###");
+    private static final DecimalFormat FORMAT = new DecimalFormat("#,##0.##");
     private static final Material[] MEDAL_MATS = {
             Material.GOLD_BLOCK, Material.IRON_BLOCK, Material.COPPER_BLOCK,
             Material.STONE, Material.STONE, Material.STONE, Material.STONE,
@@ -25,7 +25,7 @@ public class ClanTopMenu {
     private static final String[] MEDALS = {"🥇", "🥈", "🥉", "4", "5", "6", "7", "8", "9", "10"};
 
     public static void open(Player player, ClanPlugin plugin) {
-        Inventory inv = Bukkit.createInventory(null, 54,
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.TOP, null, 54,
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                         .legacyAmpersand().deserialize("&8🏆 &6Топ кланов по богатству"));
 
@@ -33,7 +33,7 @@ public class ClanTopMenu {
 
         List<Clan> topClans = plugin.getClanManager().getTopClansByMoney(10);
 
-        inv.setItem(4, new ItemBuilder(Material.NETHER_STAR)
+        inv.setItem(4, new ItemBuilder(ClanIcon.TROPHY)
                 .name("&6&l🏆 Топ кланов")
                 .lore("&7Рейтинг кланов по сумме денег в казне",
                         "&7Всего кланов: &f" + plugin.getClanManager().getAllClans().size())
@@ -55,7 +55,7 @@ public class ClanTopMenu {
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
                             "&7Место: " + color + "#" + (i + 1),
-                            "&7Казна: &6" + FORMAT.format((int) clan.getBalance()) + " монет",
+                            "&7Казна: &6" + FORMAT.format(clan.getBalance()) + " монет",
                             "&7Участников: &b" + clan.getMemberCount(),
                             "&7Лидер: &a" + (ownerName != null ? ownerName : "Неизвестно"),
                             "&7Уровень магазина: &e" + clan.getShopLevel(),
@@ -79,12 +79,12 @@ public class ClanTopMenu {
                     .lore(
                             "&7Клан: &e" + playerClan.getName(),
                             "&7Позиция в топе: &f" + (pos >= 0 ? "#" + (pos + 1) : ">" + topClans.size()),
-                            "&7Казна: &6" + FORMAT.format((int) playerClan.getBalance()) + " монет"
+                            "&7Казна: &6" + FORMAT.format(playerClan.getBalance()) + " монет"
                     ).build());
         }
 
         // Back
-        inv.setItem(45, new ItemBuilder(Material.ARROW)
+        inv.setItem(45, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться в меню клана")
                 .build());

@@ -15,8 +15,7 @@ import java.util.List;
  *
  * Именно этот класс обеспечивает приватность свечения: бит свечения (0x40)
  * подставляется в пакет метаданных только для зрителей из того же клана.
- * Для всех посторонних бит свечения принудительно снимается, поэтому
- * посторонние игроки не видят свечение участников клана вообще.
+ * Для остальных зрителей исходный пакет остаётся неизменным.
  *
  * Проверено против ProtocolLib 5.3.0 (Minecraft 1.20.5 - 1.21.x).
  */
@@ -54,6 +53,8 @@ final class ProtocolGlowBridge {
     private Method sendPacketMethod;
     private Method removeListenerMethod;
     private Method getPacketMethod;
+    private Method setPacketMethod;
+    private Method shallowCloneMethod;
     private Method getPlayerMethod;
     private Method getTypeMethod;
     private Method getIntegersMethod;
@@ -106,6 +107,8 @@ final class ProtocolGlowBridge {
             removeListenerMethod = protocolManagerClass.getMethod("removePacketListener", packetListenerClass);
 
             getPacketMethod = packetEventClass.getMethod("getPacket");
+            setPacketMethod = packetEventClass.getMethod("setPacket", packetContainerClass);
+            shallowCloneMethod = packetContainerClass.getMethod("shallowClone");
             getPlayerMethod = packetEventClass.getMethod("getPlayer");
             getTypeMethod = packetContainerClass.getMethod("getType");
             getIntegersMethod = packetContainerClass.getMethod("getIntegers");
@@ -199,7 +202,7 @@ final class ProtocolGlowBridge {
             if (entityId == null) return;
 
             if (entityMetadataType.equals(type)) {
-                MetadataHandle meta = buildMetadataHandle(packet);
+                MetadataHandle meta = buildMetadataHandle(event, packet);
                 handler.onEntityMetadataSending(viewer, entityId, meta);
             } else if (spawnEntityType.equals(type)) {
                 handler.onEntitySpawnSending(viewer, entityId);
@@ -209,7 +212,7 @@ final class ProtocolGlowBridge {
         }
     }
 
-    private MetadataHandle buildMetadataHandle(Object packet) {
+    private MetadataHandle buildMetadataHandle(Object event, Object packet) {
         return glow -> {
             try {
                 Object listModifier = getDataValuesMethod.invoke(packet);
@@ -231,7 +234,10 @@ final class ProtocolGlowBridge {
                     updated.set(i, wdValueConstructor.newInstance(0, byteSerializer, flags));
                 }
                 if (updated != null) {
-                    modifierWriteMethod.invoke(listModifier, 0, updated);
+                    // One server packet may be shared by several viewers.
+                    Object copy = shallowCloneMethod.invoke(packet);
+                    modifierWriteMethod.invoke(getDataValuesMethod.invoke(copy), 0, updated);
+                    setPacketMethod.invoke(event, copy);
                 }
             } catch (Throwable ignored) {}
         };

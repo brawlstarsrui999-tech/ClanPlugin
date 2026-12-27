@@ -15,7 +15,7 @@ import java.util.List;
 
 public class ClanBuffMenu {
 
-    private static final DecimalFormat FORMAT = new DecimalFormat("#,###");
+    private static final DecimalFormat FORMAT = new DecimalFormat("#,##0.##");
 
     public static void open(Player player, ClanPlugin plugin) {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
@@ -24,15 +24,15 @@ public class ClanBuffMenu {
         boolean isOwner = clan.isOwner(player.getUniqueId());
         boolean canUpgrade = isOwner || clan.hasOfficerPerm(player.getUniqueId(), Clan.PERM_UPGRADE_FEATURES);
 
-        Inventory inv = Bukkit.createInventory(null, 36,
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.BUFF, clan, 36,
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                         .legacyAmpersand().deserialize("&8✨ &dАктивация баффов клана"));
 
         fillBorder(inv);
 
-        inv.setItem(4, new ItemBuilder(Material.BEACON)
+        inv.setItem(4, new ItemBuilder(ClanIcon.BUFF)
                 .name("&d&l✨ Баффы клана")
-                .lore("&7Казна: &6" + FORMAT.format((int) clan.getBalance()) + " монет",
+                .lore("&7Казна: &6" + FORMAT.format(clan.getBalance()) + " монет",
                         "&7Баффы применяются ко всем онлайн участникам",
                         "",
                         canUpgrade ? "&aВы можете активировать баффы" : "&cНет прав для активации")
@@ -69,7 +69,7 @@ public class ClanBuffMenu {
                 Material.FERMENTED_SPIDER_EYE, 50000, canUpgrade);
 
         // Back
-        inv.setItem(27, new ItemBuilder(Material.ARROW)
+        inv.setItem(27, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться к улучшениям")
                 .build());

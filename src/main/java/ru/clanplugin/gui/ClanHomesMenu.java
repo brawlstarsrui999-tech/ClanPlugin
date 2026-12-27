@@ -17,7 +17,7 @@ public class ClanHomesMenu {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
         if (clan == null) return;
 
-        Inventory inv = Bukkit.createInventory(null, 36,
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.HOMES, clan, 36,
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                         .legacyAmpersand().deserialize("&8🏠 &dБазы клана"));
 
@@ -38,13 +38,13 @@ public class ClanHomesMenu {
 
         int slot = 10;
         for (Map.Entry<String, Location> entry : clan.getHomes().entrySet()) {
-            if (slot > 26) break;
+            if (slot > 25) break;
             if (slot % 9 == 8) slot += 2;
 
             Location loc = entry.getValue();
-            String worldName = loc.getWorld() != null ? loc.getWorld().getName() : "Неизвестно";
+            String worldName = clan.getHomeWorld(entry.getKey());
 
-            inv.setItem(slot, new ItemBuilder(Material.RED_BED)
+            inv.setItem(slot, new ItemBuilder(ClanIcon.HOMES)
                     .name("&d&l🏠 " + entry.getKey())
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -68,7 +68,7 @@ public class ClanHomesMenu {
         }
 
         // Back
-        inv.setItem(27, new ItemBuilder(Material.ARROW)
+        inv.setItem(27, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться в меню клана")
                 .build());

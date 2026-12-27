@@ -23,8 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Принцип работы:
  * 1) Светимость (контур) подменяется на пакетном уровне (см. {@link ProtocolGlowBridge}):
  *    бит свечения в метаданных энтити подставляется ТОЛЬКО зрителям из того же клана,
- *    а для всех посторонних принудительно снимается. Реальный флаг {@code setGlowing}
- *    на сервере не выставляется вовсе, поэтому посторонние игроки не видят свечение никогда.
+ *    а ванильные эффекты и свечение других плагинов сохраняются.
  * 2) Цвет свечения (и никнейма) задаётся командами (Team) в ПЕРСОНАЛЬНОМ скорборде
  *    каждого зрителя, что позволяет давать каждому участнику свой цвет.
  *
@@ -69,13 +68,6 @@ public class GlowManager {
             }
         }
 
-        // На случай /reload: снимаем реальное свечение с участников загруженных кланов
-        for (Clan clan : plugin.getClanManager().getAllClans()) {
-            for (Player member : clan.getOnlineMembers()) {
-                member.setGlowing(false);
-            }
-        }
-
         bridge = ProtocolGlowBridge.create(plugin, new ProtocolGlowBridge.Handler() {
             @Override
             public void onEntityMetadataSending(Player viewer, int entityId, ProtocolGlowBridge.MetadataHandle meta) {
@@ -83,8 +75,7 @@ public class GlowManager {
                 if (target == null) return;
                 String clanId = clanByPlayer.get(target);
                 if (clanId == null) return; // не участник клана — не трогаем пакет
-                // Зрителю из клана — свечение ВКЛ (если у цели не выключено), постороннему — ВЫКЛ
-                meta.setGlowBit(shouldGlow(viewer.getUniqueId(), target));
+                if (shouldGlow(viewer.getUniqueId(), target)) meta.setGlowBit(true);
             }
 
             @Override
@@ -200,7 +191,8 @@ public class GlowManager {
         }
         clanByPlayer.keySet().removeIf(uuid -> !online.contains(uuid));
         colorByPlayer.keySet().removeIf(uuid -> !online.contains(uuid));
-        playerByEntityId.values().removeIf(uuid -> !online.contains(uuid));
+        playerByEntityId.entrySet().removeIf(entry -> !online.contains(entry.getValue())
+                || Bukkit.getPlayer(entry.getValue()).getEntityId() != entry.getKey());
     }
 
     /** Должен ли {@code viewer} видеть свечение {@code target}: тот же клан и у цели не выключено свечение. */
@@ -297,13 +289,7 @@ public class GlowManager {
         byte flags = computeBaseFlags(target);
         if (target.isGlowing()) flags |= 0x40; // «честное» свечение из других источников
 
-        if (clanByPlayer.get(target.getUniqueId()) != null) {
-            // Участник клана: свечение решаем сами — видно только соклановцам
-            flags &= ~0x40;
-            if (shouldGlow(viewer.getUniqueId(), target.getUniqueId())) {
-                flags |= 0x40;
-            }
-        }
+        if (shouldGlow(viewer.getUniqueId(), target.getUniqueId())) flags |= 0x40;
         // Пакет шлём всегда (даже когда видимости нет): это снимает устаревшее
         // свечение на клиенте зрителя, если цель только что покинула клан.
         bridge.sendGlowFlags(viewer, target.getEntityId(), flags);

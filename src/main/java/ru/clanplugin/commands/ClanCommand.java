@@ -20,7 +20,7 @@ import java.util.*;
 public class ClanCommand implements CommandExecutor, TabCompleter {
 
     private final ClanPlugin plugin;
-    private static final DecimalFormat FORMAT = new DecimalFormat("#,###");
+    private static final DecimalFormat FORMAT = new DecimalFormat("#,##0.##");
     private final Map<UUID, Long> disbandConfirm = new HashMap<>();
 
     public ClanCommand(ClanPlugin plugin) {
@@ -61,6 +61,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         String sub = args[0].toLowerCase();
 
         switch (sub) {
+            case "chat" -> handleChat(player, args);
             case "create" -> handleCreate(player, args);
             case "invite" -> handleInvite(player, args);
             case "accept" -> handleAccept(player, args);
@@ -90,6 +91,22 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         return true;
     }
 
+    private void handleChat(Player player, String[] args) {
+        Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
+        if (clan == null) {
+            msg(player, "&cВы не состоите в клане!");
+            return;
+        }
+        String body = String.join(" ", Arrays.copyOfRange(args, 1, args.length)).trim();
+        if (body.isEmpty()) {
+            msg(player, "&7Использование: &e/clan chat <сообщение>");
+            return;
+        }
+        Component message = c("&5[&dКлан&5] &b" + player.getName() + " &8» ")
+                .append(Component.text(body, net.kyori.adventure.text.format.NamedTextColor.WHITE));
+        for (Player member : clan.getOnlineMembers()) member.sendMessage(message);
+    }
+
     private void handleCreate(Player player, String[] args) {
         if (plugin.getClanManager().isInClan(player.getUniqueId())) {
             msg(player, "&cВы уже состоите в клане!");
@@ -109,6 +126,10 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
         String name = args[1];
+        if (name.contains("&") || name.contains("§")) {
+            msg(player, "&cКоды цвета в названии клана запрещены.");
+            return;
+        }
         if (name.length() < 2 || name.length() > 16) {
             msg(player, "&cНазвание клана должно быть от 2 до 16 символов!");
             return;
@@ -128,7 +149,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             }
             if (!plugin.getEconomy().has(player, cost)) {
                 msg(player, "&cНедостаточно средств! &7Создание клана стоит &6" + FORMAT.format(cost) + " монет&7.");
-                msg(player, "&7У вас: &6" + FORMAT.format((int) plugin.getEconomy().getBalance(player)) + " монет");
+                msg(player, "&7У вас: &6" + FORMAT.format(plugin.getEconomy().getBalance(player)) + " монет");
                 playSound(player, Sound.ENTITY_VILLAGER_NO);
                 return;
             }
@@ -171,7 +192,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             msg(player, "&cИспользование: &e/clan invite <игрок>");
             return;
         }
-        Player target = Bukkit.getPlayer(args[1]);
+        Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) {
             msg(player, "&cИгрок не найден или не в сети!");
             return;
@@ -198,7 +219,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         target.sendMessage(c("  &6&l⚔ ПРИГЛАШЕНИЕ В КЛАН &8⚔"));
         target.sendMessage(c("  &7Клан: &e" + clan.getName()));
         target.sendMessage(c("  &7Лидер: &a" + player.getName()));
-        target.sendMessage(c("  &7Введите &a/clan accept &7для вступления"));
+        target.sendMessage(c("  &7Введите &a/clan accept " + clan.getName() + " &7для вступления"));
         target.sendMessage(c("  &7(Действует 60 секунд)"));
         target.sendMessage(c("&8&m                                        "));
         target.sendMessage(c(""));
@@ -211,12 +232,15 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        // Find clan that invited this player
+        // Require an explicit choice when several invitations are pending.
         Clan targetClan = null;
         for (Clan c : plugin.getClanManager().getAllClans()) {
-            if (c.hasPendingInvite(player.getUniqueId())) {
+            if (c.hasPendingInvite(player.getUniqueId()) && (args.length == 1 || c.getName().equalsIgnoreCase(args[1]))) {
+                if (targetClan != null) {
+                    msg(player, "&eНесколько приглашений. Выберите клан: /clan accept <название>");
+                    return;
+                }
                 targetClan = c;
-                break;
             }
         }
 
@@ -320,6 +344,10 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
         String homeName = args[1];
+        if (homeName.contains(".") || homeName.contains("&") || homeName.contains("§")) {
+            msg(player, "&cВ названии базы нельзя использовать точки и коды цвета.");
+            return;
+        }
         if (homeName.length() > 16) {
             msg(player, "&cНазвание базы не может быть длиннее 16 символов!");
             return;
@@ -362,7 +390,15 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        player.teleport(clan.getHome(homeName));
+        org.bukkit.Location destination = clan.getHome(homeName);
+        if (destination == null) {
+            msg(player, "&cМир этой базы пока недоступен.");
+            return;
+        }
+        if (!player.teleport(destination)) {
+            msg(player, "&cТелепортация отменена.");
+            return;
+        }
         msg(player, "&aТелепортация на базу &e" + homeName + "!");
         playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT);
     }
@@ -417,9 +453,9 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(c(""));
         player.sendMessage(c("&8&m                                        "));
         player.sendMessage(c("  &6&l💰 КАЗНА КЛАНА &e" + clan.getName()));
-        player.sendMessage(c("  &7Баланс: &6" + FORMAT.format((int) clan.getBalance()) + " монет"));
+        player.sendMessage(c("  &7Баланс: &6" + FORMAT.format(clan.getBalance()) + " монет"));
         if (plugin.hasEconomy()) {
-            player.sendMessage(c("  &7Ваш баланс: &a" + FORMAT.format((int) plugin.getEconomy().getBalance(player)) + " монет"));
+            player.sendMessage(c("  &7Ваш баланс: &a" + FORMAT.format(plugin.getEconomy().getBalance(player)) + " монет"));
         }
         player.sendMessage(c("  &7Пополнить: &e/clan invest <сумма>"));
         player.sendMessage(c("  &7Снять: &e/clan withdraw <сумма>"));
@@ -449,27 +485,30 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             msg(player, "&cНеверная сумма!");
             return;
         }
-        if (amount <= 0) {
+        if (!Double.isFinite(amount) || amount <= 0) {
             msg(player, "&cСумма должна быть больше 0!");
             return;
         }
         if (!plugin.getEconomy().has(player, amount)) {
-            msg(player, "&cУ вас недостаточно средств! &7(У вас: &6" + FORMAT.format((int) plugin.getEconomy().getBalance(player)) + "&7)");
+            msg(player, "&cУ вас недостаточно средств! &7(У вас: &6" + FORMAT.format(plugin.getEconomy().getBalance(player)) + "&7)");
             return;
         }
 
-        plugin.getEconomy().withdrawPlayer(player, amount);
+        if (!clan.canDeposit(amount) || !plugin.getEconomy().withdrawPlayer(player, amount).transactionSuccess()) {
+            msg(player, "&cНе удалось пополнить казну. Проверьте сумму и баланс.");
+            return;
+        }
         clan.deposit(amount);
         plugin.getClanManager().saveImmediately();
 
-        msg(player, "&aВы вложили &6" + FORMAT.format((int) amount) + " монет &aв казну клана!");
-        msg(player, "&7Баланс казны: &6" + FORMAT.format((int) clan.getBalance()) + " монет");
+        msg(player, "&aВы вложили &6" + FORMAT.format(amount) + " монет &aв казну клана!");
+        msg(player, "&7Баланс казны: &6" + FORMAT.format(clan.getBalance()) + " монет");
         playSound(player, Sound.ENTITY_PLAYER_LEVELUP);
 
         // Notify members
         for (Player m : clan.getOnlineMembers()) {
             if (!m.equals(player)) {
-                m.sendMessage(c(plugin.getPrefix() + "&a" + player.getName() + " вложил &6" + FORMAT.format((int) amount) + " монет &aв казну клана!"));
+                m.sendMessage(c(plugin.getPrefix() + "&a" + player.getName() + " вложил &6" + FORMAT.format(amount) + " монет &aв казну клана!"));
             }
         }
     }
@@ -499,24 +538,34 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             msg(player, "&cНеверная сумма!");
             return;
         }
-        if (amount <= 0) {
+        if (!Double.isFinite(amount) || amount <= 0) {
             msg(player, "&cСумма должна быть больше 0!");
             return;
         }
+        double previousBalance = clan.getBalance();
         if (!clan.withdraw(amount)) {
-            msg(player, "&cВ казне недостаточно средств! &7(Казна: &6" + FORMAT.format((int) clan.getBalance()) + "&7)");
+            msg(player, "&cВ казне недостаточно средств! &7(Казна: &6" + FORMAT.format(clan.getBalance()) + "&7)");
             return;
         }
 
-        plugin.getEconomy().depositPlayer(player, amount);
+        boolean paid = false;
+        try {
+            paid = plugin.getEconomy().depositPlayer(player, amount).transactionSuccess();
+        } finally {
+            if (!paid) clan.setBalance(previousBalance);
+        }
+        if (!paid) {
+            msg(player, "&cПеревод отклонён. Средства остались в казне.");
+            return;
+        }
         plugin.getClanManager().saveImmediately();
 
-        msg(player, "&aВы сняли &6" + FORMAT.format((int) amount) + " монет &aиз казны клана!");
+        msg(player, "&aВы сняли &6" + FORMAT.format(amount) + " монет &aиз казны клана!");
         playSound(player, Sound.ENTITY_PLAYER_LEVELUP);
 
         for (Player m : clan.getOnlineMembers()) {
             if (!m.equals(player)) {
-                m.sendMessage(c(plugin.getPrefix() + "&e" + player.getName() + " снял &6" + FORMAT.format((int) amount) + " монет &eиз казны."));
+                m.sendMessage(c(plugin.getPrefix() + "&e" + player.getName() + " снял &6" + FORMAT.format(amount) + " монет &eиз казны."));
             }
         }
     }
@@ -567,7 +616,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             return;
         }
 
-        Player target = Bukkit.getPlayer(targetArg);
+        Player target = Bukkit.getPlayerExact(targetArg);
         if (target == null) {
             msg(player, "&cИгрок не найден или не в сети!");
             return;
@@ -628,7 +677,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         }
 
         if (senderNameArg != null) {
-            Player senderPlayer = Bukkit.getPlayer(senderNameArg);
+            Player senderPlayer = Bukkit.getPlayerExact(senderNameArg);
             if (senderPlayer != null) {
                 UUID senderUuid = senderPlayer.getUniqueId();
                 for (ClanTeleportManager.TeleportRequest r : incoming) {
@@ -676,7 +725,12 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         org.bukkit.Location startLoc = sender.getLocation();
         Bukkit.getScheduler().runTaskLater(plugin, () -> {
             if (!sender.isOnline()) return;
-            if (sender.getLocation().distanceSquared(startLoc) > 1) {
+            if (plugin.getClanManager().getPlayerClan(senderUuid) != clan
+                    || plugin.getClanManager().getPlayerClan(player.getUniqueId()) != clan) {
+                msg(sender, "&cТелепортация отменена. Состав клана изменился.");
+                return;
+            }
+            if (sender.getWorld() != startLoc.getWorld() || sender.getLocation().distanceSquared(startLoc) > 1) {
                 sender.sendMessage(c(plugin.getPrefix() + "&cТелепортация отменена — вы сдвинулись с места!"));
                 player.sendMessage(c(plugin.getPrefix() + "&cТелепортация игрока &e" + sender.getName() + " &cотменена, так как он сдвинулся с места."));
                 return;
@@ -685,7 +739,10 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
                 sender.sendMessage(c(plugin.getPrefix() + "&cТелепортация отменена — цель не в сети!"));
                 return;
             }
-            sender.teleport(player.getLocation());
+            if (!sender.teleport(player.getLocation())) {
+                msg(sender, "&cТелепортация отменена.");
+                return;
+            }
             sender.sendMessage(c(plugin.getPrefix() + "&aТелепортация к &e" + player.getName() + " &aвыполнена!"));
             player.sendMessage(c(plugin.getPrefix() + "&e" + sender.getName() + " &aтелепортировался к вам!"));
             playSound(sender, Sound.ENTITY_ENDERMAN_TELEPORT);
@@ -722,7 +779,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         }
 
         if (senderNameArg != null) {
-            Player senderPlayer = Bukkit.getPlayer(senderNameArg);
+            Player senderPlayer = Bukkit.getPlayerExact(senderNameArg);
             if (senderPlayer != null) {
                 UUID senderUuid = senderPlayer.getUniqueId();
                 for (ClanTeleportManager.TeleportRequest r : incoming) {
@@ -769,7 +826,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         if (!clan.isOwner(player.getUniqueId())) { msg(player, "&cТолько лидер!"); return; }
         if (args.length < 2) { msg(player, "&cИспользование: &e/clan officer <игрок>"); return; }
 
-        Player target = Bukkit.getPlayer(args[1]);
+        Player target = Bukkit.getPlayerExact(args[1]);
         if (target == null) { msg(player, "&cИгрок не найден!"); return; }
         if (!clan.isMember(target.getUniqueId())) { msg(player, "&cЭтот игрок не в вашем клане!"); return; }
         if (clan.isOwner(target.getUniqueId())) { msg(player, "&cЛидер уже имеет все права!"); return; }
@@ -795,7 +852,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         }
         if (args.length < 2) { msg(player, "&cИспользование: &e/clan kick <игрок>"); return; }
 
-        Player target = Bukkit.getPlayer(args[1]);
+        Player target = Bukkit.getPlayerExact(args[1]);
         UUID targetUuid = target != null ? target.getUniqueId() : null;
 
         // Try offline
@@ -823,10 +880,13 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         player.sendMessage(c("    &6&l⚔ CLAN PLUGIN &8— &7Помощь"));
         player.sendMessage(c("&8&m                                        "));
         player.sendMessage(c("  &e/clan &8— &7Открыть меню клана"));
+        player.sendMessage(c("  &e/clan chat <сообщение> &8— &7Чат клана"));
+        player.sendMessage(c("  &e/clan disband &8— &7Расформировать клан"));
+        player.sendMessage(c("  &e/clan delhome <имя> &8— &7Удалить базу"));
         player.sendMessage(c("  &e/clan create <название> &8— &7Создать клан &6("
                 + FORMAT.format(plugin.getConfig().getLong("clan.creation-cost", 10000)) + " монет)"));
         player.sendMessage(c("  &e/clan invite <игрок> &8— &7Пригласить игрока"));
-        player.sendMessage(c("  &e/clan accept &8— &7Принять приглашение"));
+        player.sendMessage(c("  &e/clan accept [клан] &8— &7Принять приглашение"));
         player.sendMessage(c("  &e/clan leave &8— &7Покинуть клан"));
         player.sendMessage(c("  &e/clan pvp &8— &7Переключить PvP"));
         player.sendMessage(c("  &e/clan sethome <имя> &8— &7Установить базу &6(макс. " + plugin.getConfig().getInt("clan.max-homes", 5) + ")"));
@@ -853,7 +913,7 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
         if (!(sender instanceof Player player)) return Collections.emptyList();
 
         if (args.length == 1) {
-            List<String> subs = Arrays.asList("create", "invite", "accept", "leave", "disband",
+            List<String> subs = Arrays.asList("chat", "create", "invite", "accept", "leave", "disband",
                     "sethome", "home", "delhome", "pvp", "money", "invest", "withdraw",
                     "shop", "top", "tp", "tpaccept", "tpdeny", "menu", "officer", "kick", "help");
             return subs.stream()
@@ -866,6 +926,11 @@ public class ClanCommand implements CommandExecutor, TabCompleter {
             String sub = args[0].toLowerCase();
             Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
 
+            if (sub.equals("accept")) {
+                return plugin.getClanManager().getAllClans().stream()
+                        .filter(candidate -> candidate.hasPendingInvite(player.getUniqueId()))
+                        .map(Clan::getName).filter(name -> name.regionMatches(true, 0, args[1], 0, args[1].length())).toList();
+            }
             if (sub.equals("tp")) {
                 List<String> options = new ArrayList<>();
                 options.add("accept");

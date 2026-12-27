@@ -14,7 +14,7 @@ public class ClanPermissionsMenu {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
         if (clan == null || !clan.isOwner(player.getUniqueId())) return;
 
-        Inventory inv = Bukkit.createInventory(null, 27,
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.PERMISSIONS, clan, 27,
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                         .legacyAmpersand().deserialize("&8⚙ &cПрава офицеров"));
 
@@ -76,7 +76,7 @@ public class ClanPermissionsMenu {
                 .build());
 
         // Back
-        inv.setItem(18, new ItemBuilder(Material.ARROW)
+        inv.setItem(18, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться в меню клана")
                 .build());
