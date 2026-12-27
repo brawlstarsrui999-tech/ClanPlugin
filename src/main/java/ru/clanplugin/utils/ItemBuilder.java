@@ -3,6 +3,7 @@ package ru.clanplugin.utils;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import org.bukkit.Material;
+import ru.clanplugin.gui.ClanIcon;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
@@ -15,6 +16,11 @@ public class ItemBuilder {
 
     private final ItemStack item;
     private final ItemMeta meta;
+
+    public ItemBuilder(ClanIcon icon) {
+        this(icon.material());
+        icon.apply(meta);
+    }
 
     public ItemBuilder(Material material) {
         this.item = new ItemStack(material);

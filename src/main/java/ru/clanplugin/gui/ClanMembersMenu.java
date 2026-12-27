@@ -19,7 +19,7 @@ public class ClanMembersMenu {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
         if (clan == null) return;
 
-        Inventory inv = Bukkit.createInventory(null, 54,
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.MEMBERS, clan, 54,
                 net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                         .legacyAmpersand().deserialize("&8👥 &bУчастники клана &8[" + clan.getMemberCount() + "]"));
 
@@ -27,7 +27,7 @@ public class ClanMembersMenu {
 
         int slot = 10;
         for (UUID memberUuid : clan.getMembers()) {
-            if (slot > 44) break;
+            if (slot > 43) break;
             if (slot % 9 == 8) slot += 2; // skip border
 
             OfflinePlayer member = Bukkit.getOfflinePlayer(memberUuid);
@@ -60,8 +60,8 @@ public class ClanMembersMenu {
             }
             if (!clan.isOwner(memberUuid) && clan.isOwner(player.getUniqueId())) {
                 lore.add("");
-                lore.add("&eЛКМ — управление");
-                lore.add("&cПКМ — исключить");
+                lore.add("&e/clan officer <ник> &7— сменить роль");
+                lore.add("&c/clan kick <ник> &7— исключить");
             }
             lore.add("&8▬▬▬▬▬▬▬▬▬▬▬▬");
 
@@ -74,7 +74,7 @@ public class ClanMembersMenu {
         }
 
         // Back
-        inv.setItem(45, new ItemBuilder(Material.ARROW)
+        inv.setItem(45, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться в меню клана")
                 .build());

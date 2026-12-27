@@ -12,12 +12,12 @@ import java.text.DecimalFormat;
 
 public class ClanMainMenu {
 
-    private static final DecimalFormat FORMAT = new DecimalFormat("#,###");
+    private static final DecimalFormat FORMAT = new DecimalFormat("#,##0.##");
 
     public static void open(Player player, ClanPlugin plugin) {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
 
-        Inventory inv = Bukkit.createInventory(null, 54, net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.MAIN, clan, 54, net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer
                 .legacyAmpersand().deserialize("&8⚔ &6Клан: &e" + (clan != null ? clan.getName() : "—") + " &8⚔"));
 
         // Fill borders with gray glass
@@ -38,21 +38,21 @@ public class ClanMainMenu {
             String ownerName = Bukkit.getOfflinePlayer(clan.getOwner()).getName();
 
             // Info panel - slot 13
-            inv.setItem(13, new ItemBuilder(Material.GOLDEN_HELMET)
+            inv.setItem(13, new ItemBuilder(ClanIcon.CREST)
                     .name("&6&l⚔ Информация о клане")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
                             "&7Название: &e" + clan.getName(),
                             "&7Владелец: &a" + (ownerName != null ? ownerName : "Неизвестно"),
                             "&7Участников: &b" + clan.getMemberCount(),
-                            "&7Баланс: &6" + FORMAT.format((int) clan.getBalance()) + " монет",
+                            "&7Баланс: &6" + FORMAT.format(clan.getBalance()) + " монет",
                             "&7Существует: &d" + clan.getCreatedAtFormatted(),
                             "&7Уровень магазина: &e" + clan.getShopLevel(),
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬"
                     ).glowing().build());
 
             // Members list - slot 11
-            inv.setItem(11, new ItemBuilder(Material.PLAYER_HEAD)
+            inv.setItem(11, new ItemBuilder(ClanIcon.MEMBERS)
                     .name("&b&l👥 Участники клана")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -64,11 +64,11 @@ public class ClanMainMenu {
                     ).build());
 
             // Money info - slot 15
-            inv.setItem(15, new ItemBuilder(Material.GOLD_INGOT)
+            inv.setItem(15, new ItemBuilder(ClanIcon.TREASURY)
                     .name("&6&l💰 Казна клана")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
-                            "&7Баланс: &6" + FORMAT.format((int) clan.getBalance()) + " монет",
+                            "&7Баланс: &6" + FORMAT.format(clan.getBalance()) + " монет",
                             "",
                             "&aПополнить: &e/clan invest <сумма>",
                             "&cСнять: &e/clan withdraw <сумма>",
@@ -76,7 +76,7 @@ public class ClanMainMenu {
                     ).build());
 
             // Shop - slot 29
-            inv.setItem(29, new ItemBuilder(Material.CHEST)
+            inv.setItem(29, new ItemBuilder(ClanIcon.SHOP)
                     .name("&e&l🛒 Магазин клана")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -91,17 +91,17 @@ public class ClanMainMenu {
             boolean canUpgrade = isOwner ||
                     clan.hasOfficerPerm(player.getUniqueId(), Clan.PERM_UPGRADE_SHOP) ||
                     clan.hasOfficerPerm(player.getUniqueId(), Clan.PERM_UPGRADE_FEATURES);
-            inv.setItem(31, new ItemBuilder(Material.EXPERIENCE_BOTTLE)
+            inv.setItem(31, new ItemBuilder(ClanIcon.UPGRADES)
                     .name("&a&l⬆ Улучшения клана")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
-                            canUpgrade ? "&eНажмите для просмотра" : "&cНедостаточно прав",
+                            canUpgrade ? "&eНажмите для просмотра" : "&7Доступен только просмотр",
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬"
                     ).build());
 
             // PvP toggle - slot 33
             boolean pvpOn = clan.isPvpEnabled();
-            inv.setItem(33, new ItemBuilder(pvpOn ? Material.RED_DYE : Material.GREEN_DYE)
+            inv.setItem(33, new ItemBuilder(pvpOn ? ClanIcon.PVP_ON : ClanIcon.PVP_OFF)
                     .name(pvpOn ? "&c&l⚔ Дружественный огонь: ВКЛ" : "&a&l⚔ Дружественный огонь: ВЫКЛ")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -113,7 +113,7 @@ public class ClanMainMenu {
                     ).build());
 
             // Homes - slot 20
-            inv.setItem(20, new ItemBuilder(Material.RED_BED)
+            inv.setItem(20, new ItemBuilder(ClanIcon.HOMES)
                     .name("&d&l🏠 Базы клана")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -126,7 +126,7 @@ public class ClanMainMenu {
                     ).build());
 
             // Top clans - slot 24
-            inv.setItem(24, new ItemBuilder(Material.DIAMOND)
+            inv.setItem(24, new ItemBuilder(ClanIcon.TROPHY)
                     .name("&b&l🏆 Топ кланов")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -134,8 +134,14 @@ public class ClanMainMenu {
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬"
                     ).build());
 
+            inv.setItem(38, new ItemBuilder(ClanIcon.CHAT)
+                    .name("&d&lЧат клана")
+                    .lore("&7Сообщение увидят только соклановцы.",
+                            "&eНажмите для подсказки в чате")
+                    .build());
+
             // Glow colors - slot 40
-            inv.setItem(40, new ItemBuilder(Material.GLOW_INK_SAC)
+            inv.setItem(40, new ItemBuilder(ClanIcon.GLOW)
                     .name("&d&l✨ Свечение участников")
                     .lore(
                             "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -150,7 +156,7 @@ public class ClanMainMenu {
 
             // Permissions (owner only) - slot 22
             if (isOwner) {
-                inv.setItem(22, new ItemBuilder(Material.COMMAND_BLOCK)
+                inv.setItem(22, new ItemBuilder(ClanIcon.KEY)
                         .name("&c&l⚙ Права участников")
                         .lore(
                                 "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -161,16 +167,23 @@ public class ClanMainMenu {
                         ).build());
             }
 
+            if (clan.hasOfficerPerm(player.getUniqueId(), Clan.PERM_UPGRADE_FEATURES)) {
+                inv.setItem(42, new ItemBuilder(ClanIcon.BUFF)
+                        .name("&d&lБаффы клана")
+                        .lore("&eНажмите для активации баффов")
+                        .build());
+            }
+
             // Leave/disband - slot 49
             if (isOwner) {
-                inv.setItem(49, new ItemBuilder(Material.TNT)
+                inv.setItem(49, new ItemBuilder(ClanIcon.DISBAND)
                         .name("&4&l💣 Расформировать клан")
                         .lore("&cЭто удалит клан безвозвратно!",
                                 "",
-                                "&eДважды нажмите для подтверждения")
+                                "&eНажмите и подтвердите через /clan disband")
                         .build());
             } else {
-                inv.setItem(49, new ItemBuilder(Material.OAK_DOOR)
+                inv.setItem(49, new ItemBuilder(ClanIcon.EXIT)
                         .name("&c&l🚪 Покинуть клан")
                         .lore("&7Вы покинете клан &e" + clan.getName(),
                                 "",

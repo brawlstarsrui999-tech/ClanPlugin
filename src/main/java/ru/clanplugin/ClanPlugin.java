@@ -62,6 +62,7 @@ public class ClanPlugin extends JavaPlugin {
             pluginLogger.logException("Критическая ошибка при включении плагина", t);
             pluginLogger.error("Плагин не смог корректно запуститься — проверьте logs/errors.log.");
             getLogger().severe("§c§l⚔ ClanPlugin §cenable failed! См. logs/errors.log");
+            getServer().getPluginManager().disablePlugin(this);
         }
     }
 

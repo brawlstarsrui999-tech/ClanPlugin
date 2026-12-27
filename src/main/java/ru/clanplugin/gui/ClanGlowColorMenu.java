@@ -45,7 +45,7 @@ public class ClanGlowColorMenu {
         OfflinePlayer target = Bukkit.getOfflinePlayer(targetUuid);
         String targetName = target.getName() != null ? target.getName() : "Игрок";
 
-        Inventory inv = Bukkit.createInventory(null, 54, LegacyComponentSerializer
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.GLOWCOLOR, clan, 54, LegacyComponentSerializer
                 .legacyAmpersand().deserialize("&8🎨 Цвет свечения: &e" + targetName));
 
         fillBorder(inv);
@@ -99,7 +99,7 @@ public class ClanGlowColorMenu {
                 ).build());
 
         // Назад к списку участников
-        inv.setItem(GlowColors.BACK_SLOT, new ItemBuilder(Material.ARROW)
+        inv.setItem(GlowColors.BACK_SLOT, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7К списку участников")
                 .build());

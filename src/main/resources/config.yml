@@ -2,6 +2,8 @@
 plugin:
   prefix: "&8[&6⚔ &bClan&6⚔&8] "
   language: ru
+  # Отключите, если сервер не использует ресурспак TwixRPG / Clan.
+  custom-icons: true
   # Логирование в папку logs/ внутри папки плагина.
   # true  — создаёт logs/latest.log (журнал запуска) и logs/errors.log (все ошибки).
   # false — логирование в файлы отключено (консоль продолжает работать).
@@ -35,7 +37,3 @@ upgrades:
 # Teleport settings
 teleport:
   warmup: 3  # seconds before teleport
-
-# Database (SQLite)
-database:
-  file: clans.db

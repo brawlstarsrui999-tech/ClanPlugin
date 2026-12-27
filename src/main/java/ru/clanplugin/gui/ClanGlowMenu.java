@@ -43,13 +43,13 @@ public class ClanGlowMenu {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
         if (clan == null || !clan.isOwner(player.getUniqueId())) return;
 
-        Inventory inv = Bukkit.createInventory(null, 54, LegacyComponentSerializer
+        Inventory inv = ClanInventory.create(ClanInventory.Kind.GLOW, clan, 54, LegacyComponentSerializer
                 .legacyAmpersand().deserialize("&8✨ &dСвечение участников"));
 
         fillBorder(inv);
 
         // Инфо-панель
-        inv.setItem(4, new ItemBuilder(Material.NETHER_STAR)
+        inv.setItem(4, new ItemBuilder(ClanIcon.GLOW)
                 .name("&d&l✨ Приватное свечение клана")
                 .lore(
                         "&8▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬",
@@ -104,7 +104,7 @@ public class ClanGlowMenu {
         }
 
         // Назад
-        inv.setItem(45, new ItemBuilder(Material.ARROW)
+        inv.setItem(45, new ItemBuilder(ClanIcon.BACK)
                 .name("&c&l← Назад")
                 .lore("&7Вернуться в меню клана")
                 .build());

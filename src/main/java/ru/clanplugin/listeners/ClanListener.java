@@ -10,7 +10,11 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.entity.Projectile;
 import org.bukkit.event.player.PlayerChangedWorldEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
@@ -29,7 +33,7 @@ import java.util.UUID;
 public class ClanListener implements Listener {
 
     private final ClanPlugin plugin;
-    private static final DecimalFormat FORMAT = new DecimalFormat("#,###");
+    private static final DecimalFormat FORMAT = new DecimalFormat("#,##0.##");
 
     public ClanListener(ClanPlugin plugin) {
         this.plugin = plugin;
@@ -39,7 +43,8 @@ public class ClanListener implements Listener {
     @EventHandler(priority = EventPriority.HIGH)
     public void onEntityDamage(EntityDamageByEntityEvent event) {
         if (!(event.getEntity() instanceof Player victim)) return;
-        if (!(event.getDamager() instanceof Player attacker)) return;
+        Object source = event.getDamager() instanceof Projectile shot ? shot.getShooter() : event.getDamager();
+        if (!(source instanceof Player attacker) || attacker.equals(victim)) return;
 
         Clan victimClan = plugin.getClanManager().getPlayerClan(victim.getUniqueId());
         Clan attackerClan = plugin.getClanManager().getPlayerClan(attacker.getUniqueId());
@@ -101,86 +106,45 @@ public class ClanListener implements Listener {
 
     // ===================== INVENTORY CLICK =====================
     @EventHandler
+    public void onInventoryDrag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof ClanInventory) {
+            event.setCancelled(true);
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
     public void onInventoryClick(InventoryClickEvent event) {
+        Inventory top = event.getView().getTopInventory();
+        if (!(top.getHolder() instanceof ClanInventory menu)) return;
+        event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player)) return;
-        if (event.getCurrentItem() == null || event.getCurrentItem().getType() == Material.AIR) return;
-        if (!event.getView().title().equals(net.kyori.adventure.text.Component.empty())) {
-            // Check title
-        }
+        int slot = event.getRawSlot();
+        if (slot < 0 || slot >= top.getSize()) return;
+        if (event.getClick() != ClickType.LEFT && event.getClick() != ClickType.RIGHT) return;
+        ItemStack item = top.getItem(slot);
+        if (item == null || item.getType().isAir()) return;
 
-        String titleRaw = LegacyComponentSerializer.legacySection()
-                .serialize(event.getView().title());
-        String title = titleRaw.replace("§", "&");
-
-        // ====== MAIN MENU ======
-        if (title.contains("Клан:")) {
-            event.setCancelled(true);
-            handleMainMenuClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== GLOW MEMBERS MENU ======
-        if (title.contains("Свечение участников")) {
-            event.setCancelled(true);
-            handleGlowMenuClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== GLOW COLOR PICKER ======
-        if (title.contains("Цвет свечения:")) {
-            event.setCancelled(true);
-            handleGlowColorClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== SHOP ======
-        if (title.contains("Магазин клана")) {
-            event.setCancelled(true);
-            handleShopClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== UPGRADES ======
-        if (title.contains("Улучшения клана")) {
-            event.setCancelled(true);
-            handleUpgradesClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== MEMBERS ======
-        if (title.contains("Участники клана")) {
-            event.setCancelled(true);
-            handleMembersClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== PERMISSIONS ======
-        if (title.contains("Права офицеров")) {
-            event.setCancelled(true);
-            handlePermissionsClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
-
-        // ====== HOMES ======
-        if (title.contains("Базы клана")) {
-            event.setCancelled(true);
-            handleHomesClick(player, event.getSlot(), event.getCurrentItem(), title);
-            return;
-        }
-
-        // ====== TOP ======
-        if (title.contains("Топ кланов")) {
-            event.setCancelled(true);
-            handleTopClick(player, event.getSlot());
-            return;
-        }
-
-        // ====== BUFF MENU ======
-        if (title.contains("Активация баффов")) {
-            event.setCancelled(true);
-            handleBuffMenuClick(player, event.getSlot(), event.getCurrentItem());
-            return;
-        }
+        // Bukkit forbids opening or closing a view during its click event.
+        Bukkit.getScheduler().runTask(plugin, () -> {
+            if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder() != menu) return;
+            Clan current = plugin.getClanManager().getPlayerClan(player.getUniqueId());
+            if (!menu.isCurrent(current) || !player.hasPermission("clanplugin.use")) {
+                player.closeInventory();
+                return;
+            }
+            switch (menu.kind()) {
+                case MAIN -> handleMainMenuClick(player, slot, item);
+                case MEMBERS -> handleMembersClick(player, slot, item);
+                case PERMISSIONS -> handlePermissionsClick(player, slot, item);
+                case HOMES -> handleHomesClick(player, slot, item);
+                case TOP -> handleTopClick(player, slot);
+                case SHOP -> handleShopClick(player, slot, item);
+                case UPGRADES -> handleUpgradesClick(player, slot, item);
+                case BUFF -> handleBuffMenuClick(player, slot, item);
+                case GLOW -> handleGlowMenuClick(player, slot, item);
+                case GLOWCOLOR -> handleGlowColorClick(player, slot, item);
+            }
+        });
     }
 
     // ============== MAIN MENU CLICK ==============
@@ -190,7 +154,13 @@ public class ClanListener implements Listener {
 
         String name = itemName(item);
 
-        if (name.contains("Участники клана")) {
+        if (slot == 38) {
+            player.closeInventory();
+            player.sendMessage(c("&d[Написать в чат клана] &7Нажмите, чтобы ввести сообщение")
+                    .clickEvent(net.kyori.adventure.text.event.ClickEvent.suggestCommand("/clan chat ")));
+        } else if (slot == 42 && clan.hasOfficerPerm(player.getUniqueId(), Clan.PERM_UPGRADE_FEATURES)) {
+            ClanBuffMenu.open(player, plugin);
+        } else if (name.contains("Участники клана")) {
             ClanMembersMenu.open(player, plugin);
             playSound(player, Sound.BLOCK_CHEST_OPEN);
         } else if (name.contains("Базы клана")) {
@@ -238,7 +208,7 @@ public class ClanListener implements Listener {
         } else if (name.contains("Казна клана")) {
             player.closeInventory();
             // Show money info
-            player.sendMessage(c(plugin.getPrefix() + "&7Казна: &6" + FORMAT.format((int) clan.getBalance()) + " монет"));
+            player.sendMessage(c(plugin.getPrefix() + "&7Казна: &6" + FORMAT.format(clan.getBalance()) + " монет"));
         } else if (name.contains("Расформировать клан")) {
             player.closeInventory();
             player.performCommand("clan disband");
@@ -294,7 +264,7 @@ public class ClanListener implements Listener {
         // Check if it's a shop item by checking current rotation
         java.util.List<ShopItem> items = plugin.getShopManager().getItemsForLevel(clan.getShopLevel());
         for (ShopItem shopItem : items) {
-            if (name.contains(shopItem.getDisplayName())) {
+            if (name.equals("&6" + shopItem.getDisplayName())) {
                 // NEW: daily limit check
                 if (!clan.canPurchaseDaily(shopItem.getId(), shopItem.getDailyLimit())) {
                     player.sendMessage(c(plugin.getPrefix() + "&cВы достигли дневного лимита на этот товар!"));
@@ -307,18 +277,25 @@ public class ClanListener implements Listener {
                 boolean useClanBalance = !plugin.hasEconomy();
 
                 if (useClanBalance) {
+                    if (!clan.isOwner(player.getUniqueId())) {
+                        player.sendMessage(c(plugin.getPrefix() + "&cПокупать из казны может только лидер."));
+                        return;
+                    }
                     if (!clan.withdraw(totalPrice)) {
-                        player.sendMessage(c(plugin.getPrefix() + "&cНедостаточно средств в казне! &7Нужно: &6" + FORMAT.format((int) totalPrice) + " монет"));
+                        player.sendMessage(c(plugin.getPrefix() + "&cНедостаточно средств в казне! &7Нужно: &6" + FORMAT.format(totalPrice) + " монет"));
                         playSound(player, Sound.ENTITY_VILLAGER_NO);
                         return;
                     }
                 } else {
                     if (!plugin.getEconomy().has(player, totalPrice)) {
-                        player.sendMessage(c(plugin.getPrefix() + "&cНедостаточно средств! &7Нужно: &6" + FORMAT.format((int) totalPrice) + " монет"));
+                        player.sendMessage(c(plugin.getPrefix() + "&cНедостаточно средств! &7Нужно: &6" + FORMAT.format(totalPrice) + " монет"));
                         playSound(player, Sound.ENTITY_VILLAGER_NO);
                         return;
                     }
-                    plugin.getEconomy().withdrawPlayer(player, totalPrice);
+                    if (!plugin.getEconomy().withdrawPlayer(player, totalPrice).transactionSuccess()) {
+                        player.sendMessage(c(plugin.getPrefix() + "&cОплата отклонена. Покупка отменена."));
+                        return;
+                    }
                 }
 
                 // Record purchase for limit
@@ -328,7 +305,7 @@ public class ClanListener implements Listener {
                 giveItem(player, shopItem);
                 String payFrom = useClanBalance ? "из казны" : "";
                 player.sendMessage(c(plugin.getPrefix() + "&aКуплено: &e" + shopItem.getDisplayName() +
-                        " &7за &6" + FORMAT.format((int) totalPrice) + " монет " + payFrom));
+                        " &7за &6" + FORMAT.format(totalPrice) + " монет " + payFrom));
                 playSound(player, Sound.ENTITY_PLAYER_LEVELUP);
                 ClanShopMenu.open(player, plugin);
                 return;
@@ -386,6 +363,7 @@ public class ClanListener implements Listener {
 
     private void tryBuyShopLevel(Player player, Clan clan, int level, long cost, boolean canBuy) {
         if (!canBuy) { player.sendMessage(c(plugin.getPrefix() + "&cНет прав!")); playSound(player, Sound.ENTITY_VILLAGER_NO); return; }
+        cost = plugin.getConfig().getLong("upgrades.shop.level-" + level, cost);
         if (clan.getShopLevel() >= level) { player.sendMessage(c(plugin.getPrefix() + "&cУже куплено!")); return; }
         if (clan.getShopLevel() < level - 1) { player.sendMessage(c(plugin.getPrefix() + "&cСначала купите предыдущий уровень!")); return; }
         if (!clan.withdraw(cost)) { player.sendMessage(c(plugin.getPrefix() + "&cНедостаточно средств! &7Нужно: &6" + FORMAT.format(cost))); playSound(player, Sound.ENTITY_VILLAGER_NO); return; }
@@ -399,6 +377,7 @@ public class ClanListener implements Listener {
 
     private void tryBuyFeature(Player player, Clan clan, String feature, long cost, boolean canBuy) {
         if (!canBuy) { player.sendMessage(c(plugin.getPrefix() + "&cНет прав!")); playSound(player, Sound.ENTITY_VILLAGER_NO); return; }
+        cost = plugin.getConfig().getLong("upgrades.features." + feature, cost);
         if (clan.hasFeature(feature)) { player.sendMessage(c(plugin.getPrefix() + "&aУже куплено!")); return; }
         if (!clan.withdraw(cost)) { player.sendMessage(c(plugin.getPrefix() + "&cНедостаточно средств! &7Нужно: &6" + FORMAT.format(cost))); playSound(player, Sound.ENTITY_VILLAGER_NO); return; }
         clan.addFeature(feature);
@@ -543,7 +522,7 @@ public class ClanListener implements Listener {
     }
 
     // ============== HOMES CLICK ==============
-    private void handleHomesClick(Player player, int slot, ItemStack item, String title) {
+    private void handleHomesClick(Player player, int slot, ItemStack item) {
         Clan clan = plugin.getClanManager().getPlayerClan(player.getUniqueId());
         if (clan == null) return;
 
@@ -564,7 +543,15 @@ public class ClanListener implements Listener {
 
             if (clan.hasHome(homeName)) {
                 player.closeInventory();
-                player.teleport(clan.getHome(homeName));
+                org.bukkit.Location destination = clan.getHome(homeName);
+                if (destination == null) {
+                    player.sendMessage(c(plugin.getPrefix() + "&cМир этой базы пока недоступен."));
+                    return;
+                }
+                if (!player.teleport(destination)) {
+                    player.sendMessage(c(plugin.getPrefix() + "&cТелепортация отменена."));
+                    return;
+                }
                 player.sendMessage(c(plugin.getPrefix() + "&aТелепортация на базу &e" + homeName + "!"));
                 playSound(player, Sound.ENTITY_ENDERMAN_TELEPORT);
             }
